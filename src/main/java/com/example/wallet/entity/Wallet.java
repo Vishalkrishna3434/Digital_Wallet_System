@@ -38,12 +38,11 @@ public class Wallet {
     @Column(nullable = false)
     private LocalDateTime updatedAt;
 
-    public Wallet() {
+    public Wallet(Long id) {
     }
 
-    public Wallet(String accountNumber, Long balanceInPaise, User user) {
+    public Wallet(String accountNumber, User user) {
         this.accountNumber = accountNumber;
-        this.balanceInPaise = balanceInPaise;
         this.user = user;
     }
 

@@ -1,0 +1,53 @@
+package com.example.wallet.service;
+
+import com.example.wallet.entity.User;
+import com.example.wallet.entity.Wallet;
+import com.example.wallet.repository.UserRepository;
+import com.example.wallet.repository.WalletRepository;
+import org.springframework.stereotype.Service;
+
+import java.security.SecureRandom;
+import java.util.Optional;
+
+@Service
+public class WalletService {
+    private final WalletRepository walletRepository;
+    private final UserRepository userRepository;
+
+    private final SecureRandom random=new SecureRandom();
+
+    public WalletService(WalletRepository walletRepository,UserRepository userRepository){
+        this.walletRepository=walletRepository;
+        this.userRepository=userRepository;
+    }
+
+    private String generateRandomNumber(){
+        StringBuilder accountNumber=new StringBuilder(12);
+
+        accountNumber.append(random.nextInt(9)+1);
+        for(int i=1;i<=11;i++){
+            accountNumber.append(random.nextInt(10));
+        }
+        return accountNumber.toString();
+    }
+
+    public Wallet createWallet(Long userId){
+        Optional<User> user= userRepository.findById(userId);
+        if(user.isEmpty()){
+            throw new IllegalArgumentException("User not found");
+        }
+        //check if user already has wallet
+        Optional<Wallet> userWallet= walletRepository.findByUser_Id(userId);
+        if(userWallet.isPresent()){
+            throw  new IllegalArgumentException("User already has a Wallet");
+        }
+        //generate the accountNumber until unique is generated
+        String accountNumber;
+        do {
+            accountNumber = generateRandomNumber();
+        }while(walletRepository.existsByAccountNumber(accountNumber));
+        //generate wallet
+        Wallet wallet = new Wallet(accountNumber,user.get());
+        return walletRepository.save(wallet);
+    }
+}
