@@ -77,4 +77,19 @@ public class WalletService {
         return walletRepository.save(wallet);
     }
 
+    public Wallet withdraw(Long userId,Long amountInPaise){
+        if(amountInPaise == null || amountInPaise <=0 ){
+            throw new IllegalArgumentException("Amount must be positive");
+        }
+
+        Wallet wallet = getWalletByUserId(userId);
+        long newAmount;
+        if(wallet.getBalanceInPaise() < amountInPaise){
+            throw new IllegalArgumentException("Insufficient wallet balance");
+        }
+        newAmount = wallet.getBalanceInPaise()-amountInPaise;
+        wallet.setBalanceInPaise(newAmount);
+
+        return walletRepository.save(wallet);
+    }
 }
