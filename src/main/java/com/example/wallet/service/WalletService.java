@@ -142,7 +142,6 @@ public class WalletService {
         }
 
         Long senderNewBalance = senderWallet.getBalanceInPaise() - amountInPaise;
-        senderWallet.setBalanceInPaise(senderNewBalance);
 
         long receiverNewBalance;
         try{
@@ -150,8 +149,10 @@ public class WalletService {
         }catch(ArithmeticException e){
             throw new IllegalArgumentException("Receiver balance overflow");
         }
+
+        senderWallet.setBalanceInPaise(senderNewBalance);
         receiverWallet.setBalanceInPaise(receiverNewBalance);
-        
+
         walletRepository.save(senderWallet);
         return walletRepository.save(receiverWallet);
     }
