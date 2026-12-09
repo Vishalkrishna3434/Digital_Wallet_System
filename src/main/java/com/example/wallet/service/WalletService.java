@@ -36,12 +36,12 @@ public class WalletService {
         if(user.isEmpty()){
             throw new IllegalArgumentException("User not found");
         }
-        //check if user already has wallet
+        //check if user already has a wallet
         Optional<Wallet> userWallet= walletRepository.findByUser_Id(userId);
         if(userWallet.isPresent()){
             throw  new IllegalArgumentException("User already has a Wallet");
         }
-        //generate the accountNumber until unique is generated
+        //generate the accountNumber until unique number is generated
         String accountNumber;
         do {
             accountNumber = generateRandomNumber();
@@ -50,4 +50,31 @@ public class WalletService {
         Wallet wallet = new Wallet(accountNumber,user.get());
         return walletRepository.save(wallet);
     }
+
+    public Wallet getWalletByUserId(Long userId){
+        Optional<Wallet> wallet= walletRepository.findByUser_Id(userId);
+        if(wallet.isEmpty()){
+            throw new IllegalArgumentException("Wallet not found");
+        }
+        return wallet.get();
+    }
+
+    public Wallet deposit(Long userId,Long amountInPaise){
+        if(amountInPaise == null || amountInPaise <= 0){
+            throw new IllegalArgumentException("Amount must be positive");
+        }
+
+        Wallet wallet = getWalletByUserId(userId);
+
+        long newAmount;
+        try {
+            newAmount = Math.addExact(wallet.getBalanceInPaise(), amountInPaise);
+        }catch(ArithmeticException e) {
+            throw new IllegalArgumentException("Deposit amount exceeds maximum wallet balance");
+        }
+
+        wallet.setBalanceInPaise(newAmount);
+        return walletRepository.save(wallet);
+    }
+
 }
