@@ -4,7 +4,6 @@ import com.example.wallet.entity.*;
 import com.example.wallet.repository.UserRepository;
 import com.example.wallet.repository.TransactionRepository;
 import com.example.wallet.repository.WalletRepository;
-import org.hibernate.spi.TreatedNavigablePath;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
