@@ -4,11 +4,13 @@ import com.example.wallet.entity.*;
 import com.example.wallet.repository.UserRepository;
 import com.example.wallet.repository.TransactionRepository;
 import com.example.wallet.repository.WalletRepository;
+import org.hibernate.spi.TreatedNavigablePath;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
-import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -173,5 +175,20 @@ public class WalletService {
 
         walletRepository.save(senderWallet);
         return walletRepository.save(receiverWallet);
+    }
+
+    public Page<Transaction> getTransactionHistory(Long userId,Pageable pageable){
+        if(userId==null){
+            throw new IllegalArgumentException("UserId should not be null");
+        }
+        if (pageable == null) {
+            throw new IllegalArgumentException("Pageable should not be null");
+        }
+
+        Wallet wallet = getWalletByUserId(userId);
+        Long walletId = wallet.getId();
+
+        return transactionRepository.findBySenderWallet_IdOrReceiverWallet_IdOrderByCreatedAtDesc
+                (walletId,walletId,pageable);
     }
 }
