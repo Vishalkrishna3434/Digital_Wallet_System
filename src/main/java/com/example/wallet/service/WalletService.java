@@ -1,26 +1,28 @@
 package com.example.wallet.service;
 
-import com.example.wallet.entity.User;
-import com.example.wallet.entity.Wallet;
-import com.example.wallet.entity.WalletStatus;
+import com.example.wallet.entity.*;
 import com.example.wallet.repository.UserRepository;
+import com.example.wallet.repository.TransactionRepository;
 import com.example.wallet.repository.WalletRepository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
+import java.util.List;
 import java.util.Optional;
 
 @Service
 public class WalletService {
     private final WalletRepository walletRepository;
     private final UserRepository userRepository;
+    private final TransactionRepository transactionRepository;
 
     private final SecureRandom random=new SecureRandom();
 
-    public WalletService(WalletRepository walletRepository,UserRepository userRepository){
+    public WalletService(WalletRepository walletRepository,UserRepository userRepository,TransactionRepository transactionRepository){
         this.walletRepository=walletRepository;
         this.userRepository=userRepository;
+        this.transactionRepository=transactionRepository;
     }
 
     private String generateRandomNumber(){
@@ -34,6 +36,9 @@ public class WalletService {
     }
 
     public Wallet createWallet(Long userId){
+        if(userId==null){
+            throw new IllegalArgumentException("UserId should not be null");
+        }
         Optional<User> user= userRepository.findById(userId);
         if(user.isEmpty()){
             throw new IllegalArgumentException("User not found");
@@ -54,6 +59,9 @@ public class WalletService {
     }
 
     public Wallet getWalletByUserId(Long userId){
+        if(userId==null){
+            throw new IllegalArgumentException("UserId should not be null");
+        }
         Optional<Wallet> wallet= walletRepository.findByUser_Id(userId);
         if(wallet.isEmpty()){
             throw new IllegalArgumentException("Wallet not found");
@@ -85,6 +93,10 @@ public class WalletService {
         }
 
         wallet.setBalanceInPaise(newBalance);
+
+        Transaction transaction = new Transaction(null,wallet,amountInPaise, TransactionType.DEPOSIT);
+        transactionRepository.save(transaction);
+
         return walletRepository.save(wallet);
     }
 
@@ -109,6 +121,9 @@ public class WalletService {
         }
         newBalance = wallet.getBalanceInPaise()-amountInPaise;
         wallet.setBalanceInPaise(newBalance);
+
+        Transaction transaction = new Transaction(wallet,null,amountInPaise, TransactionType.WITHDRAWAL);
+        transactionRepository.save(transaction);
 
         return walletRepository.save(wallet);
     }
@@ -141,7 +156,7 @@ public class WalletService {
             throw new IllegalArgumentException("Insufficient Balance for Transfer");
         }
 
-        Long senderNewBalance = senderWallet.getBalanceInPaise() - amountInPaise;
+        long senderNewBalance = senderWallet.getBalanceInPaise() - amountInPaise;
 
         long receiverNewBalance;
         try{
@@ -152,6 +167,9 @@ public class WalletService {
 
         senderWallet.setBalanceInPaise(senderNewBalance);
         receiverWallet.setBalanceInPaise(receiverNewBalance);
+
+        Transaction transaction = new Transaction(senderWallet,receiverWallet,amountInPaise, TransactionType.TRANSFER);
+        transactionRepository.save(transaction);
 
         walletRepository.save(senderWallet);
         return walletRepository.save(receiverWallet);
