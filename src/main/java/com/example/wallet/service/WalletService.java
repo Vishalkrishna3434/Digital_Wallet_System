@@ -1,6 +1,7 @@
 package com.example.wallet.service;
 
 import com.example.wallet.dto.TransactionResponse;
+import com.example.wallet.dto.WalletResponse;
 import com.example.wallet.entity.*;
 import com.example.wallet.repository.UserRepository;
 import com.example.wallet.repository.TransactionRepository;
@@ -37,7 +38,16 @@ public class WalletService {
         return accountNumber.toString();
     }
 
-    public Wallet createWallet(Long userId){
+    private Wallet findWalletByUserId(Long userId){
+        if(userId==null){
+            throw new IllegalArgumentException("UserId should not be null");
+        }
+
+        return walletRepository.findByUser_Id(userId)
+                .orElseThrow(()->new IllegalArgumentException("Wallet not found"));
+    }
+
+    public WalletResponse createWallet(Long userId){
         if(userId==null){
             throw new IllegalArgumentException("UserId should not be null");
         }
@@ -57,18 +67,30 @@ public class WalletService {
         }while(walletRepository.existsByAccountNumber(accountNumber));
         //generate wallet
         Wallet wallet = new Wallet(accountNumber,user.get());
-        return walletRepository.save(wallet);
+
+        Wallet savedWallet = walletRepository.save(wallet);
+
+        return new WalletResponse(
+                savedWallet.getId(),
+                savedWallet.getAccountNumber(),
+                savedWallet.getUser().getUsername(),
+                savedWallet.getBalanceInPaise(),
+                savedWallet.getStatus(),
+                savedWallet.getCreatedAt()
+        );
     }
 
-    public Wallet getWalletByUserId(Long userId){
-        if(userId==null){
-            throw new IllegalArgumentException("UserId should not be null");
-        }
-        Optional<Wallet> wallet= walletRepository.findByUser_Id(userId);
-        if(wallet.isEmpty()){
-            throw new IllegalArgumentException("Wallet not found");
-        }
-        return wallet.get();
+    public WalletResponse getWalletByUserId(Long userId){
+        Wallet reterivedWallet = findWalletByUserId(userId);
+
+        return new WalletResponse(
+                reterivedWallet.getId(),
+                reterivedWallet.getAccountNumber(),
+                reterivedWallet.getUser().getUsername(),
+                reterivedWallet.getBalanceInPaise(),
+                reterivedWallet.getStatus(),
+                reterivedWallet.getCreatedAt()
+        );
     }
 
     @Transactional
@@ -80,7 +102,7 @@ public class WalletService {
             throw new IllegalArgumentException("Amount must be positive");
         }
 
-        Wallet wallet = getWalletByUserId(userId);
+        Wallet wallet = findWalletByUserId(userId);
 
         long newBalance;
 
@@ -120,7 +142,7 @@ public class WalletService {
             throw new IllegalArgumentException("Amount must be positive");
         }
 
-        Wallet wallet = getWalletByUserId(userId);
+        Wallet wallet = findWalletByUserId(userId);
 
         if(wallet.getStatus()!= WalletStatus.ACTIVE){
             throw new IllegalArgumentException("Wallet should be active");
@@ -161,8 +183,8 @@ public class WalletService {
             throw new IllegalArgumentException("Cannot transfer to the same wallet");
         }
 
-        Wallet senderWallet = getWalletByUserId(senderId);
-        Wallet receiverWallet = getWalletByUserId(receiverId);
+        Wallet senderWallet = findWalletByUserId(senderId);
+        Wallet receiverWallet = findWalletByUserId(receiverId);
 
         if(senderWallet.getStatus() != WalletStatus.ACTIVE){
             throw new IllegalArgumentException("Sender Wallet should be active");
@@ -212,7 +234,7 @@ public class WalletService {
             throw new IllegalArgumentException("Pageable should not be null");
         }
 
-        Wallet wallet = getWalletByUserId(userId);
+        Wallet wallet = findWalletByUserId(userId);
         Long walletId = wallet.getId();
 
         Page<Transaction> transactions = transactionRepository.findBySenderWallet_IdOrReceiverWallet_IdOrderByCreatedAtDesc

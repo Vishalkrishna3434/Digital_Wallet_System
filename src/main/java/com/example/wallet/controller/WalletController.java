@@ -1,7 +1,7 @@
 package com.example.wallet.controller;
 
 import com.example.wallet.dto.TransactionResponse;
-import com.example.wallet.entity.Wallet;
+import com.example.wallet.dto.WalletResponse;
 import com.example.wallet.service.WalletService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -30,12 +30,12 @@ public class WalletController {
     }
 
     @GetMapping("/{userId}")
-    public Wallet getWallet(@PathVariable Long userId){
+    public WalletResponse getWallet(@PathVariable Long userId){
        return walletService.getWalletByUserId(userId);
     }
 
     @PostMapping
-    public Wallet postWallet(@RequestParam  Long userId){
+    public WalletResponse postWallet(@RequestParam  Long userId){
       return walletService.createWallet(userId);
     }
 
