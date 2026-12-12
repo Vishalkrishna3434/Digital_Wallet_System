@@ -186,7 +186,7 @@ public class WalletService {
         }
 
         if (senderId.equals(receiverId)) {
-            throw new InvalidTransactionException("Cannot transfer to the same wallet");
+            throw new InvalidTransactionException("Cannot transfer to the same wallet");   
         }
 
         Wallet senderWallet = findWalletByUserId(senderId,"Sender Wallet Not Found");
