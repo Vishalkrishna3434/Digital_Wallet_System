@@ -7,17 +7,19 @@ public class TransactionResponse {
     private String senderAccountNumber;
     private String receiverAccountNumber;
     private Long amountInPaise;
+    private Long balanceInPaise;
     private TransactionType transactionType;
     private LocalDateTime createdAt;
 
     public TransactionResponse() {
     }
 
-    public TransactionResponse(Long id, String senderAccountNumber, String receiverAccountNumber, Long amountInPaise, TransactionType transactionType, LocalDateTime createdAt) {
+    public TransactionResponse(Long id, String senderAccountNumber, String receiverAccountNumber, Long amountInPaise,Long balanceInPaise, TransactionType transactionType, LocalDateTime createdAt) {
         this.id = id;
         this.senderAccountNumber = senderAccountNumber;
         this.receiverAccountNumber = receiverAccountNumber;
         this.amountInPaise = amountInPaise;
+        this.balanceInPaise = balanceInPaise;
         this.transactionType = transactionType;
         this.createdAt = createdAt;
     }
@@ -36,6 +38,10 @@ public class TransactionResponse {
 
     public Long getAmountInPaise() {
         return amountInPaise;
+    }
+
+    public Long getBalanceInPaise() {
+        return balanceInPaise;
     }
 
     public TransactionType getTransactionType() {

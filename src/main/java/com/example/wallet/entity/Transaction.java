@@ -27,6 +27,12 @@ public class Transaction {
     @Column(nullable = false)
     private Long amountInPaise;
 
+    @Column
+    private Long senderBalanceAfterInPaise;
+
+    @Column
+    private Long receiverBalanceAfterInPaise;
+
     @NotNull
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -38,10 +44,13 @@ public class Transaction {
     public Transaction() {
     }
 
-    public Transaction(Wallet senderWallet,Wallet receiverWallet,Long amountInPaise,TransactionType transactionType) {
+    public Transaction(Wallet senderWallet,Wallet receiverWallet,Long amountInPaise,Long senderBalanceAfterInPaise,
+                       Long receiverBalanceAfterInPaise,TransactionType transactionType) {
         this.senderWallet = senderWallet;
         this.receiverWallet = receiverWallet;
         this.amountInPaise = amountInPaise;
+        this.senderBalanceAfterInPaise = senderBalanceAfterInPaise;
+        this.receiverBalanceAfterInPaise = receiverBalanceAfterInPaise;
         this.transactionType = transactionType;
     }
 
@@ -77,6 +86,22 @@ public class Transaction {
 
     public void setAmountInPaise(Long amountInPaise) {
         this.amountInPaise = amountInPaise;
+    }
+    
+    public Long getSenderBalanceAfterInPaise() {
+        return senderBalanceAfterInPaise;
+    }
+
+    public void setSenderBalanceAfterInPaise(Long senderBalanceAfterInPaise) {
+        this.senderBalanceAfterInPaise = senderBalanceAfterInPaise;
+    }
+
+    public Long getReceiverBalanceAfterInPaise() {
+        return receiverBalanceAfterInPaise;
+    }
+
+    public void setReceiverBalanceAfterInPaise(Long receiverBalanceAfterInPaise) {
+        this.receiverBalanceAfterInPaise = receiverBalanceAfterInPaise;
     }
 
     public TransactionType getTransactionType() {

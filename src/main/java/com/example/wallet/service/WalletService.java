@@ -42,13 +42,13 @@ public class WalletService {
         return accountNumber.toString();
     }
 
-    private Wallet findWalletByUserId(Long userId){
+    private Wallet findWalletByUserId(Long userId,String errorMessage){
         if(userId==null){
             throw new InvalidTransactionException("UserId should not be null");
         }
 
         return walletRepository.findByUser_Id(userId)
-                .orElseThrow(()->new WalletNotFoundException("Wallet not found"));
+                .orElseThrow(()->new WalletNotFoundException(errorMessage));
     }
 
     public WalletResponse createWallet(Long userId){
@@ -85,7 +85,7 @@ public class WalletService {
     }
 
     public WalletResponse getWalletByUserId(Long userId){
-        Wallet reterivedWallet = findWalletByUserId(userId);
+        Wallet reterivedWallet = findWalletByUserId(userId,"Wallet Not Found");
 
         return new WalletResponse(
                 reterivedWallet.getId(),
@@ -106,7 +106,7 @@ public class WalletService {
             throw new InvalidTransactionException("Amount must be positive");
         }
 
-        Wallet wallet = findWalletByUserId(userId);
+        Wallet wallet = findWalletByUserId(userId,"Wallet Not Found");
 
         long newBalance;
 
@@ -122,7 +122,7 @@ public class WalletService {
 
         wallet.setBalanceInPaise(newBalance);
 
-        Transaction transaction = new Transaction(null,wallet,amountInPaise, TransactionType.DEPOSIT);
+        Transaction transaction = new Transaction(null,wallet,amountInPaise,null,newBalance, TransactionType.DEPOSIT);
         Transaction savedTransaction = transactionRepository.save(transaction);
 
         Wallet savedWallet = walletRepository.save(wallet);
@@ -132,6 +132,7 @@ public class WalletService {
                 null,
                 savedWallet.getAccountNumber(),
                 savedTransaction.getAmountInPaise(),
+                savedWallet.getBalanceInPaise(),
                 TransactionType.DEPOSIT,
                 savedTransaction.getCreatedAt()
         );
@@ -146,7 +147,7 @@ public class WalletService {
             throw new InvalidTransactionException("Amount must be positive");
         }
 
-        Wallet wallet = findWalletByUserId(userId);
+        Wallet wallet = findWalletByUserId(userId,"Wallet Not Found");
 
         if(wallet.getStatus()!= WalletStatus.ACTIVE){
             throw new InvalidTransactionException("Wallet should be active");
@@ -159,7 +160,7 @@ public class WalletService {
         newBalance = wallet.getBalanceInPaise()-amountInPaise;
         wallet.setBalanceInPaise(newBalance);
 
-        Transaction transaction = new Transaction(wallet,null,amountInPaise, TransactionType.WITHDRAWAL);
+        Transaction transaction = new Transaction(wallet,null,amountInPaise,newBalance,null, TransactionType.WITHDRAWAL);
         Transaction savedTransaction = transactionRepository.save(transaction);
 
         Wallet savedWallet = walletRepository.save(wallet);
@@ -169,6 +170,7 @@ public class WalletService {
                 savedWallet.getAccountNumber(),
                 null,
                 savedTransaction.getAmountInPaise(),
+                savedWallet.getBalanceInPaise(),
                 TransactionType.WITHDRAWAL,
                 savedTransaction.getCreatedAt()
         );
@@ -187,8 +189,8 @@ public class WalletService {
             throw new InvalidTransactionException("Cannot transfer to the same wallet");
         }
 
-        Wallet senderWallet = findWalletByUserId(senderId);
-        Wallet receiverWallet = findWalletByUserId(receiverId);
+        Wallet senderWallet = findWalletByUserId(senderId,"Sender Wallet Not Found");
+        Wallet receiverWallet = findWalletByUserId(receiverId,"Receiver Wallet Not Found");
 
         if(senderWallet.getStatus() != WalletStatus.ACTIVE){
             throw new InvalidTransactionException("Sender Wallet should be active");
@@ -214,7 +216,7 @@ public class WalletService {
         senderWallet.setBalanceInPaise(senderNewBalance);
         receiverWallet.setBalanceInPaise(receiverNewBalance);
 
-        Transaction transaction = new Transaction(senderWallet,receiverWallet,amountInPaise, TransactionType.TRANSFER);
+        Transaction transaction = new Transaction(senderWallet,receiverWallet,amountInPaise,senderNewBalance,receiverNewBalance, TransactionType.TRANSFER);
         Transaction savedTransaction = transactionRepository.save(transaction);
 
         Wallet savedSenderWallet = walletRepository.save(senderWallet);
@@ -225,6 +227,7 @@ public class WalletService {
                 savedSenderWallet.getAccountNumber(),
                 savedReceiverWallet.getAccountNumber(),
                 savedTransaction.getAmountInPaise(),
+                savedSenderWallet.getBalanceInPaise(),
                 TransactionType.TRANSFER,
                 savedTransaction.getCreatedAt()
         );
@@ -238,19 +241,25 @@ public class WalletService {
             throw new IllegalArgumentException("Pageable should not be null");
         }
 
-        Wallet wallet = findWalletByUserId(userId);
+        Wallet wallet = findWalletByUserId(userId,"Wallet Not Found");
         Long walletId = wallet.getId();
 
         Page<Transaction> transactions = transactionRepository.findBySenderWallet_IdOrReceiverWallet_IdOrderByCreatedAtDesc
                 (walletId,walletId,pageable);
 
-        return transactions.map(transaction -> new TransactionResponse(transaction.getId(),
-                transaction.getSenderWallet()!=null ? transaction.getSenderWallet().getAccountNumber():null,
-                transaction.getReceiverWallet()!=null ? transaction.getReceiverWallet().getAccountNumber():null,
-                transaction.getAmountInPaise(),
-                transaction.getTransactionType(),
-                transaction.getCreatedAt()
-            )
-        );
+        return transactions.map(transaction -> {
+            Long balanceAfter = (transaction.getSenderWallet()!=null && transaction.getSenderWallet().getId().equals(walletId))
+                    ? transaction.getSenderBalanceAfterInPaise()
+                    : transaction.getReceiverBalanceAfterInPaise();
+
+            return new TransactionResponse(transaction.getId(),
+                    transaction.getSenderWallet() != null ? transaction.getSenderWallet().getAccountNumber() : null,
+                    transaction.getReceiverWallet() != null ? transaction.getReceiverWallet().getAccountNumber() : null,
+                    transaction.getAmountInPaise(),
+                    balanceAfter,
+                    transaction.getTransactionType(),
+                    transaction.getCreatedAt()
+            );
+        });
     }
 }
