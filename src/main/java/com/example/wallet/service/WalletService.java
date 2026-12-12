@@ -3,6 +3,10 @@ package com.example.wallet.service;
 import com.example.wallet.dto.TransactionResponse;
 import com.example.wallet.dto.WalletResponse;
 import com.example.wallet.entity.*;
+import com.example.wallet.exception.DuplicateWalletException;
+import com.example.wallet.exception.InsufficientBalanceException;
+import com.example.wallet.exception.InvalidTransactionException;
+import com.example.wallet.exception.WalletNotFoundException;
 import com.example.wallet.repository.UserRepository;
 import com.example.wallet.repository.TransactionRepository;
 import com.example.wallet.repository.WalletRepository;
@@ -40,16 +44,16 @@ public class WalletService {
 
     private Wallet findWalletByUserId(Long userId){
         if(userId==null){
-            throw new IllegalArgumentException("UserId should not be null");
+            throw new InvalidTransactionException("UserId should not be null");
         }
 
         return walletRepository.findByUser_Id(userId)
-                .orElseThrow(()->new IllegalArgumentException("Wallet not found"));
+                .orElseThrow(()->new WalletNotFoundException("Wallet not found"));
     }
 
     public WalletResponse createWallet(Long userId){
         if(userId==null){
-            throw new IllegalArgumentException("UserId should not be null");
+            throw new InvalidTransactionException("UserId should not be null");
         }
         Optional<User> user= userRepository.findById(userId);
         if(user.isEmpty()){
@@ -58,7 +62,7 @@ public class WalletService {
         //check if user already has a wallet
         Optional<Wallet> userWallet= walletRepository.findByUser_Id(userId);
         if(userWallet.isPresent()){
-            throw  new IllegalArgumentException("User already has a Wallet");
+            throw  new DuplicateWalletException("User already has a Wallet");
         }
         //generate the accountNumber until unique number is generated
         String accountNumber;
@@ -96,10 +100,10 @@ public class WalletService {
     @Transactional
     public TransactionResponse deposit(Long userId,Long amountInPaise){
         if(userId==null){
-            throw new IllegalArgumentException("UserId should not be null");
+            throw new InvalidTransactionException("UserId should not be null");
         }
         if(amountInPaise == null || amountInPaise <= 0){
-            throw new IllegalArgumentException("Amount must be positive");
+            throw new InvalidTransactionException("Amount must be positive");
         }
 
         Wallet wallet = findWalletByUserId(userId);
@@ -107,13 +111,13 @@ public class WalletService {
         long newBalance;
 
         if(wallet.getStatus()!= WalletStatus.ACTIVE){
-            throw new IllegalArgumentException("Wallet should be active");
+            throw new InvalidTransactionException("Wallet should be active");
         }
 
         try {
             newBalance = Math.addExact(wallet.getBalanceInPaise(), amountInPaise);
         }catch(ArithmeticException e) {
-            throw new IllegalArgumentException("Deposit amount exceeds maximum wallet balance");
+            throw new InvalidTransactionException("Deposit amount exceeds maximum wallet balance");
         }
 
         wallet.setBalanceInPaise(newBalance);
@@ -136,21 +140,21 @@ public class WalletService {
     @Transactional
     public TransactionResponse withdraw(Long userId,Long amountInPaise){
         if(userId==null){
-            throw new IllegalArgumentException("UserId should not be null");
+            throw new InvalidTransactionException("UserId should not be null");
         }
         if(amountInPaise == null || amountInPaise <=0 ){
-            throw new IllegalArgumentException("Amount must be positive");
+            throw new InvalidTransactionException("Amount must be positive");
         }
 
         Wallet wallet = findWalletByUserId(userId);
 
         if(wallet.getStatus()!= WalletStatus.ACTIVE){
-            throw new IllegalArgumentException("Wallet should be active");
+            throw new InvalidTransactionException("Wallet should be active");
         }
 
         long newBalance;
         if(wallet.getBalanceInPaise() < amountInPaise){
-            throw new IllegalArgumentException("Insufficient wallet balance");
+            throw new InsufficientBalanceException("Insufficient wallet balance");
         }
         newBalance = wallet.getBalanceInPaise()-amountInPaise;
         wallet.setBalanceInPaise(newBalance);
@@ -173,29 +177,29 @@ public class WalletService {
     @Transactional
     public TransactionResponse transfer(Long senderId,Long receiverId,Long amountInPaise){
         if(senderId ==null || receiverId ==null){
-            throw new IllegalArgumentException("Ids should not be null");
+            throw new InvalidTransactionException("Ids should not be null");
         }
         if(amountInPaise == null || amountInPaise <=0){
-            throw new IllegalArgumentException("Amount must be positive");
+            throw new InvalidTransactionException("Amount must be positive");
         }
 
         if (senderId.equals(receiverId)) {
-            throw new IllegalArgumentException("Cannot transfer to the same wallet");
+            throw new InvalidTransactionException("Cannot transfer to the same wallet");
         }
 
         Wallet senderWallet = findWalletByUserId(senderId);
         Wallet receiverWallet = findWalletByUserId(receiverId);
 
         if(senderWallet.getStatus() != WalletStatus.ACTIVE){
-            throw new IllegalArgumentException("Sender Wallet should be active");
+            throw new InvalidTransactionException("Sender Wallet should be active");
         }
 
         if(receiverWallet.getStatus() != WalletStatus.ACTIVE){
-            throw new IllegalArgumentException("Receiver Wallet should be active");
+            throw new InvalidTransactionException("Receiver Wallet should be active");
         }
 
         if(senderWallet.getBalanceInPaise() < amountInPaise){
-            throw new IllegalArgumentException("Insufficient Balance for Transfer");
+            throw new InsufficientBalanceException("Insufficient Balance for Transfer");
         }
 
         long senderNewBalance = senderWallet.getBalanceInPaise() - amountInPaise;
@@ -204,7 +208,7 @@ public class WalletService {
         try{
             receiverNewBalance = Math.addExact(receiverWallet.getBalanceInPaise(), amountInPaise);
         }catch(ArithmeticException e){
-            throw new IllegalArgumentException("Receiver balance overflow");
+            throw new InvalidTransactionException("Receiver balance overflow");
         }
 
         senderWallet.setBalanceInPaise(senderNewBalance);
@@ -228,7 +232,7 @@ public class WalletService {
 
     public Page<TransactionResponse> getTransactionHistory(Long userId, Pageable pageable){
         if(userId==null){
-            throw new IllegalArgumentException("UserId should not be null");
+            throw new InvalidTransactionException("UserId should not be null");
         }
         if (pageable == null) {
             throw new IllegalArgumentException("Pageable should not be null");
