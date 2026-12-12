@@ -1,5 +1,6 @@
 package com.example.wallet.service;
 
+import com.example.wallet.dto.TransactionResponse;
 import com.example.wallet.entity.*;
 import com.example.wallet.repository.UserRepository;
 import com.example.wallet.repository.TransactionRepository;
@@ -10,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.Optional;
 
 @Service
@@ -176,7 +179,7 @@ public class WalletService {
         return walletRepository.save(receiverWallet);
     }
 
-    public Page<Transaction> getTransactionHistory(Long userId,Pageable pageable){
+    public Page<TransactionResponse> getTransactionHistory(Long userId, Pageable pageable){
         if(userId==null){
             throw new IllegalArgumentException("UserId should not be null");
         }
@@ -187,7 +190,16 @@ public class WalletService {
         Wallet wallet = getWalletByUserId(userId);
         Long walletId = wallet.getId();
 
-        return transactionRepository.findBySenderWallet_IdOrReceiverWallet_IdOrderByCreatedAtDesc
+        Page<Transaction> transactions = transactionRepository.findBySenderWallet_IdOrReceiverWallet_IdOrderByCreatedAtDesc
                 (walletId,walletId,pageable);
+
+        return transactions.map(transaction -> new TransactionResponse(transaction.getId(),
+                transaction.getSenderWallet()!=null ? transaction.getSenderWallet().getAccountNumber():null,
+                transaction.getReceiverWallet()!=null ? transaction.getReceiverWallet().getAccountNumber():null,
+                transaction.getAmountInPaise(),
+                transaction.getTransactionType(),
+                transaction.getCreatedAt()
+            )
+        );
     }
 }
