@@ -38,7 +38,7 @@ public class Wallet {
     @Column(nullable = false)
     private LocalDateTime updatedAt;
 
-    public Wallet(Long id) {
+    public Wallet() {
     }
 
     public Wallet(String accountNumber, User user) {

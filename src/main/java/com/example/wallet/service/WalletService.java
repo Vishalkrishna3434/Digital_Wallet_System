@@ -11,8 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
-import java.time.LocalDateTime;
-import java.util.Locale;
 import java.util.Optional;
 
 @Service
@@ -74,7 +72,7 @@ public class WalletService {
     }
 
     @Transactional
-    public Wallet deposit(Long userId,Long amountInPaise){
+    public TransactionResponse deposit(Long userId,Long amountInPaise){
         if(userId==null){
             throw new IllegalArgumentException("UserId should not be null");
         }
@@ -99,13 +97,22 @@ public class WalletService {
         wallet.setBalanceInPaise(newBalance);
 
         Transaction transaction = new Transaction(null,wallet,amountInPaise, TransactionType.DEPOSIT);
-        transactionRepository.save(transaction);
+        Transaction savedTransaction = transactionRepository.save(transaction);
 
-        return walletRepository.save(wallet);
+        Wallet savedWallet = walletRepository.save(wallet);
+
+        return new TransactionResponse(
+                savedTransaction.getId(),
+                null,
+                savedWallet.getAccountNumber(),
+                savedTransaction.getAmountInPaise(),
+                TransactionType.DEPOSIT,
+                savedTransaction.getCreatedAt()
+        );
     }
 
     @Transactional
-    public Wallet withdraw(Long userId,Long amountInPaise){
+    public TransactionResponse withdraw(Long userId,Long amountInPaise){
         if(userId==null){
             throw new IllegalArgumentException("UserId should not be null");
         }
@@ -127,13 +134,22 @@ public class WalletService {
         wallet.setBalanceInPaise(newBalance);
 
         Transaction transaction = new Transaction(wallet,null,amountInPaise, TransactionType.WITHDRAWAL);
-        transactionRepository.save(transaction);
+        Transaction savedTransaction = transactionRepository.save(transaction);
 
-        return walletRepository.save(wallet);
+        Wallet savedWallet = walletRepository.save(wallet);
+
+        return new TransactionResponse(
+                savedTransaction.getId(),
+                savedWallet.getAccountNumber(),
+                null,
+                savedTransaction.getAmountInPaise(),
+                TransactionType.WITHDRAWAL,
+                savedTransaction.getCreatedAt()
+        );
     }
 
     @Transactional
-    public Wallet transfer(Long senderId,Long receiverId,Long amountInPaise){
+    public TransactionResponse transfer(Long senderId,Long receiverId,Long amountInPaise){
         if(senderId ==null || receiverId ==null){
             throw new IllegalArgumentException("Ids should not be null");
         }
@@ -173,10 +189,19 @@ public class WalletService {
         receiverWallet.setBalanceInPaise(receiverNewBalance);
 
         Transaction transaction = new Transaction(senderWallet,receiverWallet,amountInPaise, TransactionType.TRANSFER);
-        transactionRepository.save(transaction);
+        Transaction savedTransaction = transactionRepository.save(transaction);
 
-        walletRepository.save(senderWallet);
-        return walletRepository.save(receiverWallet);
+        Wallet savedSenderWallet = walletRepository.save(senderWallet);
+        Wallet savedReceiverWallet = walletRepository.save(receiverWallet);
+
+        return new TransactionResponse(
+                savedTransaction.getId(),
+                savedSenderWallet.getAccountNumber(),
+                savedReceiverWallet.getAccountNumber(),
+                savedTransaction.getAmountInPaise(),
+                TransactionType.TRANSFER,
+                savedTransaction.getCreatedAt()
+        );
     }
 
     public Page<TransactionResponse> getTransactionHistory(Long userId, Pageable pageable){
