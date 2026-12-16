@@ -41,17 +41,17 @@ public class WalletController {
 
     @PostMapping("/deposit")
     public TransactionResponse depositAmount(@RequestParam Long userId,@RequestParam Long amountInRupees){
-        return walletService.deposit(userId,convertToPaise(amountInRupees));
+        return walletService.acquireLockAndDeposit(userId,convertToPaise(amountInRupees));
     }
 
     @PostMapping("/withdraw")
     public TransactionResponse withdrawAmount(@RequestParam Long userId, @RequestParam Long amountInRupees){
-        return walletService.withdraw(userId,convertToPaise(amountInRupees));
+        return walletService.acquireLockAndWithdraw(userId,convertToPaise(amountInRupees));
     }
 
     @PostMapping("/transfer")
     public TransactionResponse transferAmount(@RequestParam Long senderId,@RequestParam Long receiverId,@RequestParam Long amountInRupees){
-        return walletService.transfer(senderId,receiverId,convertToPaise(amountInRupees));
+        return walletService.acquireLockAndTransfer(senderId,receiverId,convertToPaise(amountInRupees));
     }
 
     @GetMapping("/transactions")

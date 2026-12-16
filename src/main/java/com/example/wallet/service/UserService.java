@@ -40,8 +40,7 @@ public class UserService {
         User user=new User(userRegisterRequest.getUsername(),userRegisterRequest.getEmail(),userRegisterRequest.getName(),
                 hashedPassword);
         User savedUser = userRepository.save(user);
-        UserResponse userResponse = new UserResponse(savedUser.getId(),savedUser.getUsername(),
+        return new UserResponse(savedUser.getId(),savedUser.getUsername(),
                                     savedUser.getName(),savedUser.getEmail(),savedUser.getCreatedAt());
-        return userResponse;
     }
 }

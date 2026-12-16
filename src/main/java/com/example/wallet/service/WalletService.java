@@ -4,7 +4,6 @@ import com.example.wallet.dto.TransactionResponse;
 import com.example.wallet.dto.WalletResponse;
 import com.example.wallet.entity.*;
 import com.example.wallet.exception.DuplicateWalletException;
-import com.example.wallet.exception.InsufficientBalanceException;
 import com.example.wallet.exception.InvalidTransactionException;
 import com.example.wallet.exception.WalletNotFoundException;
 import com.example.wallet.repository.UserRepository;
@@ -12,7 +11,6 @@ import com.example.wallet.repository.TransactionRepository;
 import com.example.wallet.repository.WalletRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
@@ -23,13 +21,17 @@ public class WalletService {
     private final WalletRepository walletRepository;
     private final UserRepository userRepository;
     private final TransactionRepository transactionRepository;
+    private final LockingService lockingService;
+    private final WalletTransactionService walletTransactionService;
 
     private final SecureRandom random=new SecureRandom();
 
-    public WalletService(WalletRepository walletRepository,UserRepository userRepository,TransactionRepository transactionRepository){
+    public WalletService(WalletRepository walletRepository,UserRepository userRepository,TransactionRepository transactionRepository,LockingService lockingService,WalletTransactionService walletTransactionService){
         this.walletRepository=walletRepository;
         this.userRepository=userRepository;
         this.transactionRepository=transactionRepository;
+        this.lockingService = lockingService;
+        this.walletTransactionService = walletTransactionService;
     }
 
     private String generateRandomNumber(){
@@ -97,8 +99,7 @@ public class WalletService {
         );
     }
 
-    @Transactional
-    public TransactionResponse deposit(Long userId,Long amountInPaise){
+    public TransactionResponse acquireLockAndDeposit(Long userId,Long amountInPaise){
         if(userId==null){
             throw new InvalidTransactionException("UserId should not be null");
         }
@@ -106,40 +107,21 @@ public class WalletService {
             throw new InvalidTransactionException("Amount must be positive");
         }
 
-        Wallet wallet = findWalletByUserId(userId,"Wallet Not Found");
+        Wallet wallet = findWalletByUserId(userId,"Wallet not found");
 
-        long newBalance;
-
-        if(wallet.getStatus()!= WalletStatus.ACTIVE){
-            throw new InvalidTransactionException("Wallet should be active");
+        String token = lockingService.lockWallet(wallet.getId());
+        if(token==null){
+            throw new IllegalStateException("Wallet is currently locked. Try again.");
         }
 
-        try {
-            newBalance = Math.addExact(wallet.getBalanceInPaise(), amountInPaise);
-        }catch(ArithmeticException e) {
-            throw new InvalidTransactionException("Deposit amount exceeds maximum wallet balance");
+        try{
+            return walletTransactionService.deposit(wallet.getId(),amountInPaise);
+        }finally {
+         lockingService.unlockWallet(wallet.getId(),token);
         }
-
-        wallet.setBalanceInPaise(newBalance);
-
-        Transaction transaction = new Transaction(null,wallet,amountInPaise,null,newBalance, TransactionType.DEPOSIT);
-        Transaction savedTransaction = transactionRepository.save(transaction);
-
-        Wallet savedWallet = walletRepository.save(wallet);
-
-        return new TransactionResponse(
-                savedTransaction.getId(),
-                null,
-                savedWallet.getAccountNumber(),
-                savedTransaction.getAmountInPaise(),
-                savedWallet.getBalanceInPaise(),
-                TransactionType.DEPOSIT,
-                savedTransaction.getCreatedAt()
-        );
     }
 
-    @Transactional
-    public TransactionResponse withdraw(Long userId,Long amountInPaise){
+    public TransactionResponse acquireLockAndWithdraw(Long userId,Long amountInPaise){
         if(userId==null){
             throw new InvalidTransactionException("UserId should not be null");
         }
@@ -149,35 +131,20 @@ public class WalletService {
 
         Wallet wallet = findWalletByUserId(userId,"Wallet Not Found");
 
-        if(wallet.getStatus()!= WalletStatus.ACTIVE){
-            throw new InvalidTransactionException("Wallet should be active");
+        String token = lockingService.lockWallet(wallet.getId());
+        if(token==null){
+            throw new IllegalStateException("Wallet is currently locked. Try again.");
         }
 
-        long newBalance;
-        if(wallet.getBalanceInPaise() < amountInPaise){
-            throw new InsufficientBalanceException("Insufficient wallet balance");
+        try{
+            return walletTransactionService.withdraw(wallet.getId(),amountInPaise);
+        }finally {
+            lockingService.unlockWallet(wallet.getId(),token);
         }
-        newBalance = wallet.getBalanceInPaise()-amountInPaise;
-        wallet.setBalanceInPaise(newBalance);
-
-        Transaction transaction = new Transaction(wallet,null,amountInPaise,newBalance,null, TransactionType.WITHDRAWAL);
-        Transaction savedTransaction = transactionRepository.save(transaction);
-
-        Wallet savedWallet = walletRepository.save(wallet);
-
-        return new TransactionResponse(
-                savedTransaction.getId(),
-                savedWallet.getAccountNumber(),
-                null,
-                savedTransaction.getAmountInPaise(),
-                savedWallet.getBalanceInPaise(),
-                TransactionType.WITHDRAWAL,
-                savedTransaction.getCreatedAt()
-        );
     }
 
-    @Transactional
-    public TransactionResponse transfer(Long senderId,Long receiverId,Long amountInPaise){
+
+    public TransactionResponse acquireLockAndTransfer(Long senderId,Long receiverId,Long amountInPaise){
         if(senderId ==null || receiverId ==null){
             throw new InvalidTransactionException("Ids should not be null");
         }
@@ -192,45 +159,43 @@ public class WalletService {
         Wallet senderWallet = findWalletByUserId(senderId,"Sender Wallet Not Found");
         Wallet receiverWallet = findWalletByUserId(receiverId,"Receiver Wallet Not Found");
 
-        if(senderWallet.getStatus() != WalletStatus.ACTIVE){
-            throw new InvalidTransactionException("Sender Wallet should be active");
-        }
+        String senderWalletToken=null;
+        String receiverWalletToken=null;
 
-        if(receiverWallet.getStatus() != WalletStatus.ACTIVE){
-            throw new InvalidTransactionException("Receiver Wallet should be active");
-        }
-
-        if(senderWallet.getBalanceInPaise() < amountInPaise){
-            throw new InsufficientBalanceException("Insufficient Balance for Transfer");
-        }
-
-        long senderNewBalance = senderWallet.getBalanceInPaise() - amountInPaise;
-
-        long receiverNewBalance;
         try{
-            receiverNewBalance = Math.addExact(receiverWallet.getBalanceInPaise(), amountInPaise);
-        }catch(ArithmeticException e){
-            throw new InvalidTransactionException("Receiver balance overflow");
+            if(senderWallet.getId()<receiverWallet.getId()){
+                senderWalletToken = lockingService.lockWallet(senderWallet.getId());
+
+                if(senderWalletToken == null){
+                    throw new IllegalStateException("Sender Wallet is currently locked. Try again.");
+                }
+
+                receiverWalletToken = lockingService.lockWallet(receiverWallet.getId());
+
+                if(receiverWalletToken == null){
+                    throw new IllegalStateException("Receiver Wallet is currently locked. Try again.");
+                }
+            }else{
+                receiverWalletToken = lockingService.lockWallet(receiverWallet.getId());
+
+                if(receiverWalletToken == null){
+                    throw new IllegalStateException("Receiver Wallet is currently locked. Try again.");
+                }
+
+                senderWalletToken = lockingService.lockWallet(senderWallet.getId());
+
+                if(senderWalletToken == null){
+                    throw new IllegalStateException("Sender Wallet is currently locked. Try again.");
+                }
+            }
+            return walletTransactionService.transfer(senderWallet.getId(),receiverWallet.getId(),amountInPaise);
+        }finally{
+            if(senderWalletToken!=null) {
+                lockingService.unlockWallet(senderWallet.getId(), senderWalletToken);
+            }if(receiverWalletToken!=null) {
+                lockingService.unlockWallet(receiverWallet.getId(), receiverWalletToken);
+            }
         }
-
-        senderWallet.setBalanceInPaise(senderNewBalance);
-        receiverWallet.setBalanceInPaise(receiverNewBalance);
-
-        Transaction transaction = new Transaction(senderWallet,receiverWallet,amountInPaise,senderNewBalance,receiverNewBalance, TransactionType.TRANSFER);
-        Transaction savedTransaction = transactionRepository.save(transaction);
-
-        Wallet savedSenderWallet = walletRepository.save(senderWallet);
-        Wallet savedReceiverWallet = walletRepository.save(receiverWallet);
-
-        return new TransactionResponse(
-                savedTransaction.getId(),
-                savedSenderWallet.getAccountNumber(),
-                savedReceiverWallet.getAccountNumber(),
-                savedTransaction.getAmountInPaise(),
-                savedSenderWallet.getBalanceInPaise(),
-                TransactionType.TRANSFER,
-                savedTransaction.getCreatedAt()
-        );
     }
 
     public Page<TransactionResponse> getTransactionHistory(Long userId, Pageable pageable){
