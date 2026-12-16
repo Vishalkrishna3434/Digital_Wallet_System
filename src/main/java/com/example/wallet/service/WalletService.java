@@ -14,7 +14,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
-import java.util.Optional;
 
 @Service
 public class WalletService {
@@ -57,22 +56,19 @@ public class WalletService {
         if(userId==null){
             throw new InvalidTransactionException("UserId should not be null");
         }
-        Optional<User> user= userRepository.findById(userId);
-        if(user.isEmpty()){
-            throw new IllegalArgumentException("User not found");
-        }
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(()->new IllegalArgumentException("User not found"));
         //check if user already has a wallet
-        Optional<Wallet> userWallet= walletRepository.findByUser_Id(userId);
-        if(userWallet.isPresent()){
-            throw  new DuplicateWalletException("User already has a Wallet");
-        }
-        //generate the accountNumber until unique number is generated
+        if(walletRepository.findByUser_Id(userId).isPresent()) {
+            throw new DuplicateWalletException("User already has a Wallet");
+        }//generate the accountNumber until unique number is generated
         String accountNumber;
         do {
             accountNumber = generateRandomNumber();
         }while(walletRepository.existsByAccountNumber(accountNumber));
         //generate wallet
-        Wallet wallet = new Wallet(accountNumber,user.get());
+        Wallet wallet = new Wallet(accountNumber,user);
 
         Wallet savedWallet = walletRepository.save(wallet);
 
@@ -142,8 +138,7 @@ public class WalletService {
             lockingService.unlockWallet(wallet.getId(),token);
         }
     }
-
-
+    
     public TransactionResponse acquireLockAndTransfer(Long senderId,Long receiverId,Long amountInPaise){
         if(senderId ==null || receiverId ==null){
             throw new InvalidTransactionException("Ids should not be null");
@@ -159,41 +154,30 @@ public class WalletService {
         Wallet senderWallet = findWalletByUserId(senderId,"Sender Wallet Not Found");
         Wallet receiverWallet = findWalletByUserId(receiverId,"Receiver Wallet Not Found");
 
-        String senderWalletToken=null;
-        String receiverWalletToken=null;
+        Long firstWalletId = Math.min(senderWallet.getId(), receiverWallet.getId());
+        Long secondWalletId = Math.max(senderWallet.getId(), receiverWallet.getId());
 
-        try{
-            if(senderWallet.getId()<receiverWallet.getId()){
-                senderWalletToken = lockingService.lockWallet(senderWallet.getId());
+        String firstToken = null;
+        String secondToken = null;
 
-                if(senderWalletToken == null){
-                    throw new IllegalStateException("Sender Wallet is currently locked. Try again.");
-                }
-
-                receiverWalletToken = lockingService.lockWallet(receiverWallet.getId());
-
-                if(receiverWalletToken == null){
-                    throw new IllegalStateException("Receiver Wallet is currently locked. Try again.");
-                }
-            }else{
-                receiverWalletToken = lockingService.lockWallet(receiverWallet.getId());
-
-                if(receiverWalletToken == null){
-                    throw new IllegalStateException("Receiver Wallet is currently locked. Try again.");
-                }
-
-                senderWalletToken = lockingService.lockWallet(senderWallet.getId());
-
-                if(senderWalletToken == null){
-                    throw new IllegalStateException("Sender Wallet is currently locked. Try again.");
-                }
+        try {
+            firstToken = lockingService.lockWallet(firstWalletId);
+            if (firstToken == null) {
+                throw new IllegalStateException("Wallet is currently locked. Try again.");
             }
-            return walletTransactionService.transfer(senderWallet.getId(),receiverWallet.getId(),amountInPaise);
-        }finally{
-            if(senderWalletToken!=null) {
-                lockingService.unlockWallet(senderWallet.getId(), senderWalletToken);
-            }if(receiverWalletToken!=null) {
-                lockingService.unlockWallet(receiverWallet.getId(), receiverWalletToken);
+
+            secondToken = lockingService.lockWallet(secondWalletId);
+            if (secondToken == null) {
+                throw new IllegalStateException("Wallet is currently locked. Try again.");
+            }
+
+            return walletTransactionService.transfer(senderWallet.getId(), receiverWallet.getId(), amountInPaise);
+        } finally {
+            if (firstToken != null) {
+                lockingService.unlockWallet(firstWalletId, firstToken);
+            }
+            if (secondToken != null) {
+                lockingService.unlockWallet(secondWalletId, secondToken);
             }
         }
     }

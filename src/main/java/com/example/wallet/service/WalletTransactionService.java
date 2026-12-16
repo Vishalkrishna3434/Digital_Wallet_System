@@ -7,12 +7,11 @@ import com.example.wallet.entity.Wallet;
 import com.example.wallet.entity.WalletStatus;
 import com.example.wallet.exception.InsufficientBalanceException;
 import com.example.wallet.exception.InvalidTransactionException;
+import com.example.wallet.exception.WalletNotFoundException;
 import com.example.wallet.repository.TransactionRepository;
 import com.example.wallet.repository.WalletRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Optional;
 
 @Service
 public class WalletTransactionService {
@@ -27,19 +26,19 @@ public class WalletTransactionService {
 
     @Transactional
     public TransactionResponse deposit(Long walletId,Long amountInPaise){
-        long newBalance;
 
-        Optional<Wallet> walletById = walletRepository.findById(walletId);
-
-        if(walletById.isEmpty()){
-            throw new InvalidTransactionException("Wallet is not present");
+        if (amountInPaise == null || amountInPaise <= 0) {
+            throw new InvalidTransactionException("Amount must be positive");
         }
-        Wallet wallet = walletById.get();
+
+        Wallet wallet = walletRepository.findByIdForUpdate(walletId)
+                .orElseThrow(()->new WalletNotFoundException("Wallet is not present"));
 
         if(wallet.getStatus()!= WalletStatus.ACTIVE){
             throw new InvalidTransactionException("Wallet should be active");
         }
 
+        long newBalance;
         try {
             newBalance = Math.addExact(wallet.getBalanceInPaise(), amountInPaise);
         }catch(ArithmeticException e) {
@@ -51,6 +50,7 @@ public class WalletTransactionService {
         Transaction transaction = new Transaction(null,wallet,amountInPaise,null,newBalance, TransactionType.DEPOSIT);
         Transaction savedTransaction = transactionRepository.save(transaction);
 
+        // Optional: JPA dirty checking automatically persists managed entities when @Transactional commits
         Wallet savedWallet = walletRepository.save(wallet);
 
         return new TransactionResponse(
@@ -66,14 +66,13 @@ public class WalletTransactionService {
 
     @Transactional
     public TransactionResponse withdraw(Long walletId,Long amountInPaise){
-        long newBalance;
 
-        Optional<Wallet> walletById = walletRepository.findById(walletId);
-
-        if(walletById.isEmpty()){
-            throw new InvalidTransactionException("Wallet is not present");
+        if (amountInPaise == null || amountInPaise <= 0) {
+            throw new InvalidTransactionException("Amount must be positive");
         }
-        Wallet wallet = walletById.get();
+
+        Wallet wallet = walletRepository.findByIdForUpdate(walletId)
+                .orElseThrow(()->new WalletNotFoundException("Wallet is not present"));
 
         if(wallet.getStatus()!= WalletStatus.ACTIVE){
             throw new InvalidTransactionException("Wallet should be active");
@@ -81,12 +80,13 @@ public class WalletTransactionService {
         if(wallet.getBalanceInPaise() < amountInPaise){
             throw new InsufficientBalanceException("Insufficient wallet balance");
         }
-        newBalance = wallet.getBalanceInPaise()-amountInPaise;
+
+        long newBalance = wallet.getBalanceInPaise()-amountInPaise;
         wallet.setBalanceInPaise(newBalance);
 
         Transaction transaction = new Transaction(wallet,null,amountInPaise,newBalance,null, TransactionType.WITHDRAWAL);
         Transaction savedTransaction = transactionRepository.save(transaction);
-
+        // Optional: JPA dirty checking automatically persists managed entities when @Transactional commits
         Wallet savedWallet = walletRepository.save(wallet);
 
         return new TransactionResponse(
@@ -103,19 +103,25 @@ public class WalletTransactionService {
     @Transactional
     public TransactionResponse transfer(Long senderWalletId, Long receiverWalletId, Long amountInPaise){
 
-        Optional<Wallet> senderWalletById = walletRepository.findById(senderWalletId);
-        Optional<Wallet> receiverWalletById = walletRepository.findById(receiverWalletId);
-
-        if(senderWalletById.isEmpty()){
-            throw new InvalidTransactionException("Sender Wallet is not present");
+        if (senderWalletId == null || receiverWalletId == null || senderWalletId.equals(receiverWalletId)) {
+            throw new InvalidTransactionException("Invalid sender or receiver wallet ID");
         }
 
-        if(receiverWalletById.isEmpty()){
-            throw new InvalidTransactionException("Receiver Wallet is not present");
+        if (amountInPaise == null || amountInPaise <= 0) {
+            throw new InvalidTransactionException("Amount must be positive");
         }
 
-        Wallet senderWallet = senderWalletById.get();
-        Wallet receiverWallet = receiverWalletById.get();
+        Long firstWalletId = Math.min(senderWalletId,receiverWalletId);
+        Long secondWalletId = Math.max(senderWalletId,receiverWalletId);
+
+        Wallet firstWallet = walletRepository.findByIdForUpdate(firstWalletId)
+                .orElseThrow(()->new WalletNotFoundException("Wallet Not Found"));
+
+        Wallet secondWallet = walletRepository.findByIdForUpdate(secondWalletId)
+                .orElseThrow(()->new WalletNotFoundException("Wallet Not Found"));
+
+        Wallet senderWallet = firstWallet.getId().equals(senderWalletId) ? firstWallet : secondWallet;
+        Wallet receiverWallet = secondWallet.getId().equals(receiverWalletId) ? secondWallet : firstWallet;
 
         if(senderWallet.getStatus() != WalletStatus.ACTIVE){
             throw new InvalidTransactionException("Sender Wallet should be active");
@@ -144,6 +150,7 @@ public class WalletTransactionService {
         Transaction transaction = new Transaction(senderWallet,receiverWallet,amountInPaise,senderNewBalance,receiverNewBalance, TransactionType.TRANSFER);
         Transaction savedTransaction = transactionRepository.save(transaction);
 
+        // Optional: JPA dirty checking automatically persists managed entities when @Transactional commits
         Wallet savedSenderWallet = walletRepository.save(senderWallet);
         Wallet savedReceiverWallet = walletRepository.save(receiverWallet);
 
