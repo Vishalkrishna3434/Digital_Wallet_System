@@ -23,12 +23,14 @@ public class RedisLockingServiceTest {
         String token2 = lockingService.lockWallet(walletId);
         assertNull(token2);
 
-        lockingService.unlockWallet(walletId,token1);
+        boolean unlocked = lockingService.unlockWallet(walletId, token1);
+
+        assertTrue(unlocked);
 
         String token3 = lockingService.lockWallet(walletId);
         assertNotNull(token3);
 
-        lockingService.unlockWallet(walletId,token3);
+        assertTrue(lockingService.unlockWallet(walletId, token3));
     }
 
     // TEST 2: Different wallets can acquire locks independently
