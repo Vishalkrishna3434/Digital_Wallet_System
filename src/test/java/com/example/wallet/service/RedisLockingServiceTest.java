@@ -49,4 +49,29 @@ public class RedisLockingServiceTest {
         assertTrue(lockingService.unlockWallet(walletId1, token1));
         assertTrue(lockingService.unlockWallet(walletId2, token2));
     }
+
+    // TEST 3: Wrong token cannot release another owner's lock
+    @Test
+    void shouldNotReleaseLockWithWrongToken(){
+        Long walletId = 101L;
+
+        String correctToken = lockingService.lockWallet(walletId);
+        assertNotNull(correctToken);
+
+        String wrongToken  = "invalid-token";
+
+        boolean unlocked = lockingService.unlockWallet(walletId,wrongToken );
+        assertFalse(unlocked);
+
+        String secondToken = lockingService.lockWallet(walletId);
+        assertNull(secondToken);
+
+        assertTrue(lockingService.unlockWallet(walletId,correctToken));
+
+       String thirdToken = lockingService.lockWallet(walletId);
+
+       assertNotNull(thirdToken);
+
+       assertTrue(lockingService.unlockWallet(walletId,thirdToken));
+    }
 }
